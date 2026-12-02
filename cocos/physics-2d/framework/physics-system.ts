@@ -372,8 +372,8 @@ export class PhysicsSystem2D extends Eventify(System) {
     }
 
     /**
-     * @en Test which colliders contain the point.
-     * @zh 检测给定点在哪些碰撞体内。
+     * @en Test which colliders intersect the given rect.
+     * @zh 检测给定矩形与哪些碰撞体相交。
      */
     testAABB (rect: Rect): readonly Collider2D[] {
         return this.physicsWorld.testAABB(rect);
