@@ -24,7 +24,7 @@
 
 import { ccclass, displayOrder, serializable, type } from 'cc.decorator';
 import { systemInfo } from 'pal/system-info';
-import { sceneCulling, validPunctualLightsCulling } from './scene-culling';
+import { prepareLandscapes, sceneCulling, validPunctualLightsCulling } from './scene-culling';
 import { Asset } from '../asset/assets/asset';
 import { AccessFlagBit, Attribute, Buffer, BufferInfo, BufferUsageBit, ClearFlagBit, ClearFlags, ColorAttachment, CommandBuffer,
     DepthStencilAttachment, DescriptorSet, Device, Feature, Format, FormatFeatureBit, Framebuffer, FramebufferInfo, InputAssembler,
@@ -482,6 +482,7 @@ export abstract class RenderPipeline extends Asset implements IPipelineEvent, Pi
         this.emit(PipelineEventType.RENDER_FRAME_BEGIN, cameras);
         this._ensureEnoughSize(cameras);
         decideProfilerCamera(cameras);
+        prepareLandscapes(cameras);
 
         for (let i = 0; i < cameras.length; i++) {
             const camera = cameras[i];

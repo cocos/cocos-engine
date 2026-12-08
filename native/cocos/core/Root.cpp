@@ -116,6 +116,7 @@ scene::RenderWindow *Root::createRenderWindowFromSystemWindow(ISystemWindow *win
     info.height = static_cast<uint32_t>(size.height);
     info.windowHandle = reinterpret_cast<void *>(handle); // NOLINT
     info.windowId = window->getWindowId();
+    info.vsyncMode = defaultVsyncMode;
 
     gfx::Swapchain *swapchain = gfx::Device::getInstance()->createSwapchain(info);
     _swapchains.emplace_back(swapchain);
