@@ -68,6 +68,7 @@ GLenum mapGLInternalFormat(Format format) {
         case Format::R16I: return GL_R16I;
         case Format::R16UI: return GL_R16UI;
         case Format::R16F: return GL_R16F;
+        case Format::R16_UNORM: return GL_R16_EXT;
         case Format::RG16I: return GL_RG16I;
         case Format::RG16UI: return GL_RG16UI;
         case Format::RG16F: return GL_RG16F;
@@ -174,6 +175,7 @@ GLenum mapGLFormat(Format format) {
         case Format::R8:
         case Format::R8SN:
         case Format::R16F:
+        case Format::R16_UNORM:
         case Format::R32F: return GL_RED;
         case Format::RG8:
         case Format::RG8SN:
@@ -369,6 +371,7 @@ GLenum formatToGLType(Format format) {
         case Format::R8UI: return GL_UNSIGNED_BYTE;
         case Format::R8I: return GL_BYTE;
         case Format::R16F: return GL_HALF_FLOAT;
+        case Format::R16_UNORM:
         case Format::R16UI: return GL_UNSIGNED_SHORT;
         case Format::R16I: return GL_SHORT;
         case Format::R32F: return GL_FLOAT;
@@ -950,7 +953,11 @@ void cmdFuncGLES3CreateTextureView(GLES3Device */*device*/, GLES3GPUTextureView 
     gpuTextureView->glTarget = getTextureViewTarget(gpuTextureView);
 }
 
-void cmdFuncGLES3PrepareSamplerInfo(GLES3Device * /*device*/, GLES3GPUSampler *gpuSampler) {
+void cmdFuncGLES3PrepareSamplerInfo(GLES3Device *device, GLES3GPUSampler *gpuSampler) {
+    // No GL calls here: sampler construction can run off the device thread.
+    const float limit = device->constantRegistry()->maxSamplerAnisotropy;
+    gpuSampler->maxAnisotropy = gpuSampler->maxAnisotropy > 0.0F && limit >= 1.0F
+        ? std::min(std::max(gpuSampler->maxAnisotropy, 1.0F), limit) : 0.0F;
     if (gpuSampler->minFilter == Filter::LINEAR || gpuSampler->minFilter == Filter::ANISOTROPIC) {
         if (gpuSampler->mipFilter == Filter::LINEAR || gpuSampler->mipFilter == Filter::ANISOTROPIC) {
             gpuSampler->glMinFilter = GL_LINEAR_MIPMAP_LINEAR;
@@ -990,6 +997,9 @@ GLuint GLES3GPUSampler::getGLSampler(uint16_t minLod, uint16_t maxLod) {
         GL_CHECK(glSamplerParameteri(glSampler, GL_TEXTURE_WRAP_S, glWrapS));
         GL_CHECK(glSamplerParameteri(glSampler, GL_TEXTURE_WRAP_T, glWrapT));
         GL_CHECK(glSamplerParameteri(glSampler, GL_TEXTURE_WRAP_R, glWrapR));
+        if (maxAnisotropy > 0.0F) {
+            GL_CHECK(glSamplerParameterf(glSampler, GL_TEXTURE_MAX_ANISOTROPY_EXT, maxAnisotropy));
+        }
         GL_CHECK(glSamplerParameterf(glSampler, GL_TEXTURE_MIN_LOD, static_cast<GLfloat>(minLod)));
         GL_CHECK(glSamplerParameterf(glSampler, GL_TEXTURE_MAX_LOD, static_cast<GLfloat>(maxLod)));
         _cache[hash] = glSampler;

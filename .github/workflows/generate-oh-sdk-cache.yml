@@ -37,7 +37,9 @@ jobs:
             wget -q https://github.com/cocos/oh-sdk-for-ci/releases/download/api-21/commandline-tools-linux-x64-6.0.1.246.zip.001
             wget -q https://github.com/cocos/oh-sdk-for-ci/releases/download/api-21/commandline-tools-linux-x64-6.0.1.246.zip.002
             echo "Unzip commandline-tools-linux-x64-6.0.1.246.zip ..."
-            7z x commandline-tools-linux-x64-6.0.1.246.zip.001 -o$HOME/openharmony > /dev/null
+            # The release contains byte-split ZIP parts. Preserve SDK symlinks with unzip.
+            cat commandline-tools-linux-x64-6.0.1.246.zip.001 commandline-tools-linux-x64-6.0.1.246.zip.002 > commandline-tools-linux-x64-6.0.1.246.zip
+            unzip -q commandline-tools-linux-x64-6.0.1.246.zip -d "$HOME/openharmony"
             cd $HOME/openharmony
             ls -l
             cd command-line-tools

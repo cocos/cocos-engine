@@ -187,6 +187,10 @@
             "modules": ["terrain"],
             "dependentAssets": ["1d08ef62-a503-4ce2-8b9a-46c90873f7d3"]
         },
+        "landscape": {
+            "modules": ["landscape"],
+            "dependentAssets": ["180d0750-fdd6-4767-8f5e-9495a56f86e5", "f4542fc2-b28f-4e62-937b-66ae7d003bf7", "20f8ef92-217a-44f4-8f81-ba10f3924f9b", "ec733edc-09e4-427d-b621-aaf6e10fd823", "4d1c7566-c586-4da1-b357-855f7719a5c9"]
+        },
         "webview": {
             "modules": ["webview"]
         },

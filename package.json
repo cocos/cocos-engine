@@ -20,6 +20,7 @@
     "build:declaration": "npm run build:const && node ./scripts/build-declarations",
     "build:min": "npm run build:debug-infos && node ./scripts/build-h5-minified",
     "build:native-pack-tool": "cd ./scripts/native-pack-tool && npm install && npm run build",
+    "landscape:heightmap": "node ./scripts/landscape/heightmap-tiles.js",
     "clear": "node ./scripts/clear-cache.js",
     "clear:platform": "node ./native/utils/clear-platform.js && node ./scripts/clear-file.js",
     "test": "tsc --noEmit && jest",

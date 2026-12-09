@@ -44,6 +44,7 @@ struct GLES3GPUConstantRegistry {
     MSRTSupportLevel mMSRT{MSRTSupportLevel::NONE};
     FBFSupportLevel mFBF{FBFSupportLevel::NONE};
     bool debugMarker = false;
+    float maxSamplerAnisotropy = 0.0F; // zero when the extension is unavailable
 };
 
 class GLES3GPUStateCache;
@@ -81,7 +82,8 @@ private:
     EGLSurface _eglCurrentDrawSurface{EGL_NO_SURFACE};
     EGLSurface _eglCurrentReadSurface{EGL_NO_SURFACE};
     EGLContext _eglCurrentContext{EGL_NO_CONTEXT};
-    EGLint _eglCurrentInterval{0};
+    // Unknown until explicitly set on the current draw surface.
+    EGLint _eglCurrentInterval{-1};
 
     GLES3GPUStateCache *_stateCache{nullptr};
     GLES3GPUConstantRegistry *_constantRegistry{nullptr};
@@ -178,6 +180,7 @@ struct GLES3GPUSwapchain {
 
 class GLES3GPUSampler final {
 public:
+    float maxAnisotropy = 0.0F;
     Filter minFilter = Filter::NONE;
     Filter magFilter = Filter::NONE;
     Filter mipFilter = Filter::NONE;
