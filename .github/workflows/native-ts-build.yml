@@ -28,6 +28,9 @@ jobs:
       with:
         node-version: ${{ matrix.node-version }}
     - run: npm ci --ignore-scripts
+    # `npm ci --ignore-scripts` skips postinstall, where patch-package normally runs.
+    # The engine-pal patch must be applied before spread-pal copies pal into the engine.
+    - run: ./node_modules/.bin/patch-package --error-on-fail
     - run: node scripts/spread-pal.cjs
     - run: npm run build:debug-infos
     - name: Download external
