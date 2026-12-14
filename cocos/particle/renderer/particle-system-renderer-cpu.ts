@@ -248,6 +248,14 @@ export default class ParticleSystemRendererCPU extends ParticleSystemRendererBas
     public onDestroy (): void {
         this._particles?.destroy();
         super.onDestroy();
+        if (this._defaultMat) {
+            this._defaultMat.destroy();
+            this._defaultMat = null;
+        }
+        if (this._defaultTrailMat) {
+            this._defaultTrailMat.destroy();
+            this._defaultTrailMat = null;
+        }
     }
 
     public getFreeParticle (): Particle | null {
@@ -686,14 +694,16 @@ export default class ParticleSystemRendererCPU extends ParticleSystemRendererBas
             this._renderInfo!.mainTexture = shareMaterial.getProperty('mainTexture', 0) as Texture2D;
         }
 
-        if (ps.sharedMaterial == null && this._defaultMat == null) {
-            _matInsInfo.parent = builtinResMgr.get<Material>('default-particle-material');
-            _matInsInfo.owner = this._particleSystem;
-            _matInsInfo.subModelIdx = 0;
-            this._defaultMat = new MaterialInstance(_matInsInfo);
-            _matInsInfo.parent = null!;
-            _matInsInfo.owner = null!;
-            _matInsInfo.subModelIdx = 0;
+        if (ps.sharedMaterial == null) {
+            if (this._defaultMat == null) {
+                _matInsInfo.parent = builtinResMgr.get<Material>('default-particle-material');
+                _matInsInfo.owner = this._particleSystem;
+                _matInsInfo.subModelIdx = 0;
+                this._defaultMat = new MaterialInstance(_matInsInfo);
+                _matInsInfo.parent = null!;
+                _matInsInfo.owner = null!;
+                _matInsInfo.subModelIdx = 0;
+            }
             if (this._renderInfo!.mainTexture !== null) {
                 this._defaultMat.setProperty('mainTexture', this._renderInfo!.mainTexture);
             }

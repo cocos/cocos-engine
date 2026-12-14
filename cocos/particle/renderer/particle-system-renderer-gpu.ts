@@ -207,6 +207,10 @@ export default class ParticleSystemRendererGPU extends ParticleSystemRendererBas
 
     public onDestroy (): void {
         super.onDestroy();
+        if (this._defaultMat) {
+            this._defaultMat.destroy();
+            this._defaultMat = null;
+        }
         if (this._forceTexture) this._forceTexture.destroy();
         if (this._velocityTexture) this._velocityTexture.destroy();
         if (this._colorTexture) this._colorTexture.destroy();
@@ -597,14 +601,16 @@ export default class ParticleSystemRendererGPU extends ParticleSystemRendererBas
             this._renderInfo!.mainTexture = shareMaterial.getProperty('mainTexture', 0) as Texture2D;
         }
 
-        if (ps.sharedMaterial == null && this._defaultMat == null) {
-            _matInsInfo.parent = builtinResMgr.get<Material>('default-particle-gpu-material');
-            _matInsInfo.owner = ps;
-            _matInsInfo.subModelIdx = 0;
-            this._defaultMat = new MaterialInstance(_matInsInfo);
-            _matInsInfo.parent = null!;
-            _matInsInfo.owner = null!;
-            _matInsInfo.subModelIdx = 0;
+        if (ps.sharedMaterial == null) {
+            if (this._defaultMat == null) {
+                _matInsInfo.parent = builtinResMgr.get<Material>('default-particle-gpu-material');
+                _matInsInfo.owner = ps;
+                _matInsInfo.subModelIdx = 0;
+                this._defaultMat = new MaterialInstance(_matInsInfo);
+                _matInsInfo.parent = null!;
+                _matInsInfo.owner = null!;
+                _matInsInfo.subModelIdx = 0;
+            }
             if (this._renderInfo!.mainTexture !== null) {
                 this._defaultMat.setProperty('mainTexture', this._renderInfo!.mainTexture);
             }

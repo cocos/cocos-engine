@@ -429,6 +429,7 @@ export default class TrailModule {
             this._trailSegments.destroy();
             this._trailSegments = null;
         }
+        this._inited = false;
     }
 
     public play (): void {
