@@ -14,6 +14,8 @@ module.exports = {
         'external:(.*)': '<rootDir>/native/external/$1',
     },
     transformIgnorePatterns: [
+        // Inspector scripts run in Node.js and use native private class methods.
+        '<rootDir>/editor/inspector/',
         // ignore everything in the node_modules EXCEPT for:
         // - @cocos/dragonbones-js
         'node_modules/(?!(@cocos/dragonbones-js)/)',
