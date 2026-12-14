@@ -24,6 +24,7 @@
 
 #pragma once
 
+#include "base/std/container/vector.h"
 #include "core/geometry/Frustum.h"
 #include "core/geometry/Sphere.h"
 #include "pipeline/Define.h"
@@ -47,6 +48,8 @@ class ShadowTransformInfo;
 RenderObject genRenderObject(const scene::Model *, const scene::Camera *);
 void validPunctualLightsCulling(const RenderPipeline *pipeline, const scene::Camera *camera);
 void shadowCulling(const RenderPipeline *, const scene::Camera *, ShadowTransformInfo *);
+// Native ForwardPipeline can skip camera culling; DeferredPipeline always culls.
+void prepareLandscapes(const ccstd::vector<scene::Camera *> &cameras, bool cullingEnabledOnly);
 void sceneCulling(const RenderPipeline *, scene::Camera *);
 } // namespace pipeline
 } // namespace cc

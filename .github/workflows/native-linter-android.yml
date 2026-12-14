@@ -20,21 +20,18 @@ jobs:
     # Set the type of machine to run on
     if: 
       (! contains(github.event.pull_request.body, '[X] does not change any runtime related code or build configuration'))
-    runs-on: ubuntu-latest
+    # Keep the Python 3.8 / Clang 11 toolchain on a supported runner image.
+    runs-on: ubuntu-24.04
 
     steps:
-      # Checks out a copy of your repository on the ubuntu-latest machine
+      # Checks out a copy of your repository on the runner
       - name: Checkout code
         uses: actions/checkout@v4
 
       - name: Install Python3.8
-        run: |
-          sudo add-apt-repository ppa:deadsnakes/ppa
-          sudo apt update
-          sudo apt remove python
-          sudo apt install python3.8
-          echo "python version: $(python --version)"
-          echo "python path: $(which python)"
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.8'
 
       - name: Install libffi7 which clang-tidy-11 depends on
         run: |
@@ -45,11 +42,12 @@ jobs:
 
       - name: Install CMake & Clang Tidy
         run: |
-          cd .github/workflows
-          chmod +x ./llvm.sh
-          sudo ./llvm.sh 11
-          sudo apt update --fix-missing
-          sudo apt install -y cmake llvm clang-tidy-11 ninja-build
+          # Install the lint tools without the unused LLDB debugger and its system Python dependency.
+          wget -q https://apt.llvm.org/llvm-snapshot.gpg.key -O llvm-snapshot.asc
+          sudo install -m 644 llvm-snapshot.asc /usr/share/keyrings/llvm-snapshot.asc
+          echo 'deb [signed-by=/usr/share/keyrings/llvm-snapshot.asc] https://apt.llvm.org/focal/ llvm-toolchain-focal-11 main' | sudo tee /etc/apt/sources.list.d/llvm-11.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake llvm clang-tidy-11 ninja-build
       - name: Download external
         run: |
           EXT_VERSION=`node ./.github/workflows/get-native-external-version.js`

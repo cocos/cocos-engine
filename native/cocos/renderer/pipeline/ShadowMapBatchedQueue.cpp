@@ -37,6 +37,8 @@
 #include "scene/Shadow.h"
 #include "scene/SpotLight.h"
 #include "shadow/CSMLayers.h"
+#include "landscape/LandscapeInstance.h"
+#include "scene/RenderScene.h"
 
 namespace cc {
 namespace pipeline {
@@ -84,15 +86,18 @@ void ShadowMapBatchedQueue::gatherLightPasses(const scene::Camera *camera, const
                 if (spotLight->isShadowEnabled()) {
                     const auto visibility = spotLight->getVisibility();
                     geometry::AABB ab;
+                    for (auto *terrain : camera->getScene()->getLandscapes()) {
+                        for (const auto *model : terrain->getPassModels(spotLight->getFrustum(), true)) {
+                            if ((visibility & model->getNode()->getLayer()) == model->getNode()->getLayer()) add(model);
+                        }
+                    }
                     for (const auto &ro : castShadowObjects) {
                         const auto *model = ro.model;
                         if ((visibility & model->getNode()->getLayer()) != model->getNode()->getLayer() || !model->isEnabled() || !model->isCastShadow() || !model->getNode()) {
                             continue;
                         }
-                        if (model->getWorldBounds()) {
-                            if (model->getWorldBounds()->aabbFrustum(spotLight->getFrustum())) {
-                                add(model);
-                            }
+                        if (!model->getWorldBounds() || model->getWorldBounds()->aabbFrustum(spotLight->getFrustum())) {
+                            add(model);
                         }
                     }
                 }

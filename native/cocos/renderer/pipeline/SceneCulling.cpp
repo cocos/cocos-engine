@@ -22,6 +22,7 @@
  THE SOFTWARE.
 ****************************************************************************/
 
+#include <algorithm>
 #include "base/std/container/array.h"
 
 #include "Define.h"
@@ -48,6 +49,7 @@
 #include "scene/Skybox.h"
 #include "scene/SpotLight.h"
 #include "shadow/CSMLayers.h"
+#include "landscape/LandscapeInstance.h"
 
 namespace cc {
 namespace pipeline {
@@ -132,6 +134,12 @@ void shadowCulling(const RenderPipeline *pipeline, const scene::Camera *camera, 
 
     layer->clearShadowObjects();
 
+    for (auto *terrain : scene->getLandscapes()) {
+        for (const auto *model : terrain->getPassModels(layer->getValidFrustum(), true)) {
+            layer->addShadowObject(genRenderObject(model, camera));
+        }
+    }
+
     if (csmLayers->getLayerObjects().empty()) return;
 
     for (auto it = csmLayers->getLayerObjects().begin(); it != csmLayers->getLayerObjects().end();) {
@@ -145,27 +153,45 @@ void shadowCulling(const RenderPipeline *pipeline, const scene::Camera *camera, 
             it = csmLayers->getLayerObjects().erase(it);
             continue;
         }
-        if (!model->getWorldBounds() || !model->isCastShadow()) {
+        if (!model->isCastShadow()) {
             it = csmLayers->getLayerObjects().erase(it);
             continue;
         }
 
         // frustum culling
-        const bool accurate = model->getWorldBounds()->aabbFrustum(layer->getValidFrustum());
+        // Unbounded models explicitly bypass culling.
+        const auto *bounds = model->getWorldBounds();
+        const bool accurate = !bounds || bounds->aabbFrustum(layer->getValidFrustum());
         if (!accurate) {
             ++it;
             continue;
         }
         layer->addShadowObject(genRenderObject(model, camera));
         if (layer->getLevel() < static_cast<uint32_t>(mainLight->getCSMLevel())) {
-            if (mainLight->getCSMOptimizationMode() == scene::CSMOptimizationMode::REMOVE_DUPLICATES &&
-                aabbFrustumCompletelyInside(*model->getWorldBounds(), layer->getValidFrustum())) {
+            if (bounds && mainLight->getCSMOptimizationMode() == scene::CSMOptimizationMode::REMOVE_DUPLICATES &&
+                aabbFrustumCompletelyInside(*bounds, layer->getValidFrustum())) {
                 it = csmLayers->getLayerObjects().erase(it);
             } else {
                 ++it;
             }
         } else {
             ++it;
+        }
+    }
+}
+
+void prepareLandscapes(const ccstd::vector<scene::Camera *> &cameras, bool cullingEnabledOnly) {
+    ccstd::vector<landscape::LandscapeInstance *> prepared;
+    for (const auto *camera : cameras) {
+        const auto *scene = camera->getScene();
+        if (!scene || (cullingEnabledOnly && !camera->isCullingEnabled())) {
+            continue;
+        }
+        for (auto *terrain : scene->getLandscapes()) {
+            if (terrain->isVisible(*camera) && std::find(prepared.begin(), prepared.end(), terrain) == prepared.end()) {
+                terrain->prepareRenderData();
+                prepared.push_back(terrain);
+            }
         }
     }
 }
@@ -269,7 +295,13 @@ void sceneCulling(const RenderPipeline *pipeline, scene::Camera *camera) {
         }
     }
 
-    csmLayers = nullptr;
+    // Light frusta are ready. Collect this camera's passes from the shared terrain selection.
+    for (auto *terrain : scene->getLandscapes()) {
+        terrain->preparePasses(*camera, *sceneData);
+        for (const auto *model : terrain->getPassModels(camera->getFrustum(), false)) {
+            sceneData->addRenderObject(genRenderObject(model, camera));
+        }
+    }
 }
 
 } // namespace pipeline

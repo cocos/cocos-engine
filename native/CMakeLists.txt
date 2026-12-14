@@ -1622,6 +1622,39 @@ endif()
 # )
 
 
+##### landscape
+cocos_source_files(
+                 cocos/landscape/Config.h
+                 cocos/landscape/Data.h
+                 cocos/landscape/Data.cpp
+                 cocos/landscape/Query.h
+                 cocos/landscape/Query.cpp
+                 cocos/landscape/PhysicsResources.h
+                 cocos/landscape/PhysicsResources.cpp
+                 cocos/landscape/GridMesh.h
+                 cocos/landscape/GridMesh.cpp
+                 cocos/landscape/Residency.h
+                 cocos/landscape/Residency.cpp
+                 cocos/landscape/MaterialLibrary.h
+                 cocos/landscape/MaterialLibrary.cpp
+                 cocos/landscape/VTRenderer.h
+                 cocos/landscape/VTRenderer.cpp
+                 cocos/landscape/VTPageStages.h
+                 cocos/landscape/VTPageStages.cpp
+                 cocos/landscape/DecalRenderer.h
+                 cocos/landscape/DecalRenderer.cpp
+                 cocos/landscape/Quadtree.h
+                 cocos/landscape/Quadtree.cpp
+                 cocos/landscape/Schedule.h
+                 cocos/landscape/Schedule.cpp
+                 cocos/landscape/Renderer.h
+                 cocos/landscape/Renderer.cpp
+                 cocos/landscape/LandscapeInstance.h
+                 cocos/landscape/LandscapeInstance.cpp
+                 cocos/landscape/Asset.h
+                 cocos/landscape/Asset.cpp
+)
+
 ##### scene
 cocos_source_files(
                  cocos/scene/Ambient.h
@@ -2299,6 +2332,8 @@ cocos_source_files(
                             ${SWIG_OUTPUT}/jsb_pipeline_auto.h
     NO_WERROR   NO_UBUILD   ${SWIG_OUTPUT}/jsb_scene_auto.cpp
                             ${SWIG_OUTPUT}/jsb_scene_auto.h
+    NO_WERROR   NO_UBUILD   ${SWIG_OUTPUT}/jsb_landscape_auto.cpp
+                            ${SWIG_OUTPUT}/jsb_landscape_auto.h
     NO_WERROR   NO_UBUILD   ${SWIG_OUTPUT}/jsb_gi_auto.cpp
                             ${SWIG_OUTPUT}/jsb_gi_auto.h
     NO_WERROR   NO_UBUILD   ${SWIG_OUTPUT}/jsb_assets_auto.cpp

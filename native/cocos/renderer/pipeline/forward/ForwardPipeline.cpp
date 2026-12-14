@@ -117,6 +117,7 @@ void ForwardPipeline::render(const ccstd::vector<scene::Camera *> &cameras) {
 
     ensureEnoughSize(cameras);
     decideProfilerCamera(cameras);
+    prepareLandscapes(cameras, true);
 
     for (auto *camera : cameras) {
         bool isCullingEnable = camera->isCullingEnabled();

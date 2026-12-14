@@ -30,6 +30,7 @@ import { ShadowType, CSMOptimizationMode } from '../render-scene/scene/shadows';
 import { PipelineSceneData } from './pipeline-scene-data';
 import { ShadowLayerVolume } from './shadow/csm-layers';
 import { AABB } from '../core/geometry';
+import type { LandscapeInstance } from '../landscape/LandscapeInstance';
 
 const _tempVec3 = new Vec3();
 const _sphere = geometry.Sphere.create(0, 0, 0, 1);
@@ -112,6 +113,11 @@ export function shadowCulling (camera: Camera, sceneData: PipelineSceneData, lay
     const dirLightFrustum = layer.validFrustum;
     const dirShadowObjects = layer.shadowObjects;
     dirShadowObjects.length = 0;
+    for (const landscape of scene.landscapes) {
+        for (const model of landscape.getPassModels(dirLightFrustum, true)) {
+            dirShadowObjects.push(getRenderObject(model, camera));
+        }
+    }
     const visibility = camera.visibility;
 
     for (let i = csmLayerObjects.length - 1; i >= 0; i--) {
@@ -142,6 +148,21 @@ export function shadowCulling (camera: Camera, sceneData: PipelineSceneData, lay
             if (mainLight.csmOptimizationMode === CSMOptimizationMode.RemoveDuplicates
                     && geometry.intersect.aabbFrustumCompletelyInside(model.worldBounds, dirLightFrustum)) {
                 csmLayerObjects.fastRemove(i);
+            }
+        }
+    }
+}
+
+export function prepareLandscapes (cameras: readonly Camera[]): void {
+    const prepared: LandscapeInstance[] = [];
+    for (const camera of cameras) {
+        if (!camera.scene) {
+            continue;
+        }
+        for (const landscape of camera.scene.landscapes) {
+            if (landscape.isVisible(camera) && !prepared.includes(landscape)) {
+                landscape.prepareRenderData();
+                prepared.push(landscape);
             }
         }
     }
@@ -209,5 +230,11 @@ export function sceneCulling (sceneData: PipelineSceneData, pipelineUBO: Pipelin
 
     for (let i = 0; i < models.length; i++) {
         enqueueRenderObject(models[i]);
+    }
+    for (const landscape of scene.landscapes) {
+        landscape.preparePasses(camera, sceneData);
+        for (const model of landscape.getPassModels(camera.frustum, false)) {
+            renderObjects.push(getRenderObject(model, camera));
+        }
     }
 }

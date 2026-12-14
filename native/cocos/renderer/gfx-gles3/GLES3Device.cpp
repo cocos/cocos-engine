@@ -105,6 +105,10 @@ bool GLES3Device::doInit(const DeviceInfo & /*info*/) {
     ccstd::string extStr = reinterpret_cast<const char *>(glGetString(GL_EXTENSIONS));
     _extensions = StringUtil::split(extStr, " ");
 
+    if (checkExtension("GL_EXT_texture_filter_anisotropic") || checkExtension("GL_ARB_texture_filter_anisotropic")) {
+        GL_CHECK(glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &_gpuConstantRegistry->maxSamplerAnisotropy));
+    }
+
     initFormatFeature();
 
     _multithreadedCommandRecording = false;
@@ -440,6 +444,12 @@ void GLES3Device::initFormatFeature() {
 
     _textureExclusive[toNumber(Format::DEPTH)] = false;
     _textureExclusive[toNumber(Format::DEPTH_STENCIL)] = false;
+
+    if (checkExtension("GL_EXT_texture_norm16")) {
+        _formatFeatures[toNumber(Format::R16_UNORM)] = FormatFeature::SAMPLED_TEXTURE |
+            FormatFeature::LINEAR_FILTER | FormatFeature::RENDER_TARGET;
+        _textureExclusive[toNumber(Format::R16_UNORM)] = false;
+    }
 
     if (checkExtension("render_snorm")) {
         // https://www.khronos.org/registry/OpenGL/extensions/EXT/EXT_render_snorm.txt

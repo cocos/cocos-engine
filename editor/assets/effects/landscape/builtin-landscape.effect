@@ -1,0 +1,289 @@
+// Copyright (c) 2024 Xiamen Yaji Software Co., Ltd.
+CCEffect %{
+  techniques:
+  - name: opaque
+    passes:
+    - vert: landscape-vs
+      frag: landscape-fs
+      properties:
+        mainColor: { value: [1, 1, 1, 1], linear: true, editor: { type: color } }
+        holeParams: { value: [0, 0, 0, 0] }
+        holeSplatmap: { sampler: { minFilter: point, magFilter: point, mipFilter: none, addressU: clamp, addressV: clamp, addressW: clamp } }
+        terrainParams: { value: [3000, 0, 0, 0] }
+        sectorParams: { value: [1, 1, 0, 0] }
+        morphCameraPos: { value: [0, 0, 0, 0] }
+        vtLayout: { value: [4352, 272, 8, 4] }
+        vtPageMap: { value: black, sampler: { minFilter: point, magFilter: point, mipFilter: none, addressU: clamp, addressV: clamp, addressW: clamp } }
+        vtAlbedo: { value: white, sampler: { minFilter: linear, magFilter: linear, mipFilter: linear, addressU: clamp, addressV: clamp, addressW: clamp } }
+        vtNormalRoughness: { value: white, sampler: { minFilter: linear, magFilter: linear, mipFilter: linear, addressU: clamp, addressV: clamp, addressW: clamp } }
+        # Runtime texture arrays are bound by LandscapeRenderer before the
+        # material is used by a model. Leaving value unset makes Pass use its
+        # existing non-null default during validated material initialization.
+        heightmap: { sampler: { minFilter: linear, magFilter: linear, addressU: clamp, addressV: clamp, addressW: clamp } }
+        lodMorph: { value: [0, 0, 0, 0] }
+    - vert: landscape-vs
+      frag: landscape-fs
+      phase: forward-add
+      propertyIndex: 0
+      embeddedMacros: { CC_FORWARD_ADD: true }
+      depthStencilState:
+        depthFunc: equal
+        depthTest: true
+        depthWrite: false
+      blendState:
+        targets:
+        - blend: true
+          blendSrc: one
+          blendDst: one
+          blendSrcAlpha: zero
+          blendDstAlpha: one
+    - vert: landscape-shadow-vs
+      frag: landscape-shadow-fs
+      phase: shadow-caster
+      propertyIndex: 0
+      rasterizerState:
+        # Heightfields are open surfaces: front-face culling loses sun-facing terrain.
+        cullMode: none
+    - vert: landscape-vs
+      frag: landscape-fs
+      pass: gbuffer
+      phase: gbuffer
+      propertyIndex: 0
+      embeddedMacros: { CC_PIPELINE_TYPE: 1 }
+}%
+
+CCProgram landscape-uniforms %{
+  // L0-L8; maximum sector size = 4096 m at 1 m finest-grid spacing.
+  // Must match config::MAX_LOD_LEVELS in Config.h.
+  #define LANDSCAPE_MAX_LOD_LEVELS 9
+  // Must match config::SOURCE_TILE_RESOLUTION.
+  #define LANDSCAPE_TILE_RESOLUTION 129
+  // Must match config::SOURCE_HEIGHT_BORDER; height interiors keep the same grid.
+  #define LANDSCAPE_HEIGHT_BORDER 4
+  #define LANDSCAPE_HEIGHT_RESOLUTION (LANDSCAPE_TILE_RESOLUTION + 2 * LANDSCAPE_HEIGHT_BORDER)
+  uniform Constants {
+    vec4 mainColor;
+    vec4 terrainParams; // height scale/bias, LOD color flag, range flag
+    vec4 sectorParams; // sector size, finest VT page size, unused ZW
+    vec4 morphCameraPos;
+    vec4 vtLayout; // atlas size, slot size, border, coarsest-mip filter margin in base texels
+    // Effect reflection requires a literal array length; keep it equal to LANDSCAPE_MAX_LOD_LEVELS.
+    vec4 lodMorph[9];
+    vec4 holeParams; // 0 = vertex NaN, 1 = fragment discard
+  };
+}%
+
+CCProgram landscape-macros %{
+  #ifndef LANDSCAPE_SHADOW_PASS
+    #define LANDSCAPE_SHADOW_PASS 0
+  #endif
+  #pragma define-meta LANDSCAPE_WIREFRAME
+  #pragma define-meta LANDSCAPE_HEIGHT_UNORM
+  #define CC_SURFACES_USE_TANGENT_SPACE 1
+  #include <surfaces/effect-macros/terrain>
+}%
+
+CCProgram landscape-hole-sampling %{
+  #if __VERSION__ >= 300
+    uniform highp usampler2DArray holeSplatmap;
+    bool landscapeHole(vec2 localXZ, vec4 region, bool vertexSample) {
+      vec2 grid = clamp((localXZ - region.xy) / region.z, vec2(0.0), vec2(1.0)) * (float(LANDSCAPE_TILE_RESOLUTION) - 1.0);
+      // Vertices use aligned point samples. Fragments/physics use the cell's minimum corner.
+      ivec2 p = vertexSample ? ivec2(floor(grid + 0.5)) : min(ivec2(floor(grid)), ivec2(LANDSCAPE_TILE_RESOLUTION - 2));
+      return (texelFetch(holeSplatmap, ivec3(p, int(region.w + 0.5)), 0).r & 32768u) != 0u;
+    }
+  #endif
+}%
+
+CCProgram landscape-hole-fragment %{
+  #include <landscape-hole-sampling>
+  #if __VERSION__ >= 300
+    in highp vec2 v_holeXZ;
+    flat in highp vec4 v_holeRegion;
+  #endif
+  void discardLandscapeHole() {
+    #if __VERSION__ >= 300
+      if (holeParams.x > 0.5 && landscapeHole(v_holeXZ, v_holeRegion, false)) {
+        discard;
+      }
+    #endif
+  }
+}%
+
+CCProgram landscape-vertex %{
+  #include <landscape-hole-sampling>
+  #if __VERSION__ >= 300
+    out highp vec2 v_holeXZ;
+    flat out highp vec4 v_holeRegion;
+  #endif
+  #if LANDSCAPE_WIREFRAME && !LANDSCAPE_SHADOW_PASS
+    out vec3 v_wireBarycentric;
+  #endif
+  #if USE_INSTANCING
+    in vec4 a_gridInst; // parent local XZ origin, node size, LOD
+    in vec4 a_mappingInst; // Local table slot, packed 2-bit neighbor relations per edge, unused ZW.
+    in vec4 a_tileInst; // source tile local XZ origin, size, paired array layer
+  #endif
+  #if __VERSION__ >= 300
+    uniform highp sampler2DArray heightmap;
+    #if !LANDSCAPE_SHADOW_PASS
+      flat out float v_lod;
+      flat out vec4 v_vtParams;
+    #endif
+  #else
+    #if !LANDSCAPE_SHADOW_PASS
+      out float v_lod;
+    #endif
+  #endif
+
+  #include <landscape/terrain-height>
+
+
+  #define CC_SURFACES_VERTEX_MODIFY_LOCAL_POS
+  vec3 SurfacesVertexModifyLocalPos(in SurfacesStandardVertexIntermediate In) {
+    // The RG32F buffer packs terrain XZ into the first two input components.
+    // Keep the shared surface input unchanged; reconstruct XYZ on return.
+    vec2 localXZ = In.position.xy;
+  #if LANDSCAPE_WIREFRAME && !LANDSCAPE_SHADOW_PASS
+    float wireCells = 16.0;
+    // GridMesh uses (a,c,b), (b,c,d). This three-colouring gives each
+    // triangle all three barycentric corners without duplicating vertices.
+    // Derive from the original lattice so edges follow the final geometry.
+    vec2 wireGrid = floor(In.position.xy * wireCells + 0.5);
+    float wireCorner = mod(wireGrid.x + 2.0 * wireGrid.y, 3.0);
+    v_wireBarycentric = wireCorner < 0.5 ? vec3(1.0, 0.0, 0.0)
+      : (wireCorner < 1.5 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
+  #endif
+  #if !LANDSCAPE_SHADOW_PASS
+    v_lod = 0.0;
+  #if __VERSION__ >= 300
+    v_vtParams = vec4(0.0, 0.0, 1.0, 0.0);
+    #if USE_INSTANCING
+      v_vtParams = vec4(a_gridInst.xyz, a_mappingInst.x);
+    #endif
+  #endif
+  #endif
+  #if USE_INSTANCING
+    vec2 parentUV = In.position.xy;
+    localXZ = a_gridInst.xy + parentUV * a_gridInst.z;
+    #if !LANDSCAPE_SHADOW_PASS
+      v_lod = a_gridInst.w;
+    #endif
+  #endif
+    float height;
+  #if __VERSION__ >= 300 && USE_INSTANCING
+    vec4 base = terrainVertex(parentUV);
+    localXZ = base.xz;
+    height = base.y;
+  #else
+    height = sampleHeight(localXZ);
+  #endif
+    #if __VERSION__ >= 300
+      v_holeXZ = localXZ;
+      v_holeRegion = vec4(0.0, 0.0, 1.0, 0.0);
+      #if USE_INSTANCING
+        v_holeRegion = a_tileInst;
+        if (holeParams.x < 0.5 && landscapeHole(localXZ, a_tileInst, true)) {
+          height = uintBitsToFloat(0x7fc00000u);
+        }
+      #endif
+    #endif
+    // Return the final terrain position.
+    return vec3(localXZ.x, height, localXZ.y);
+  }
+
+  #define CC_SURFACES_VERTEX_MODIFY_LOCAL_SHARED_DATA
+  void SurfacesVertexModifyLocalSharedData(inout SurfacesStandardVertexIntermediate In) {
+    // Supply only the terrain coordinate frame; slopes come from RG8 normal
+    // maps per pixel, not from sparsely sampled, interpolated vertex normals.
+    In.normal = vec3(0.0, 1.0, 0.0);
+    In.tangent = vec4(1.0, 0.0, 0.0, 1.0);
+  }
+
+  #define CC_SURFACES_VERTEX_MODIFY_UV
+  void SurfacesVertexModifyUV(inout SurfacesStandardVertexIntermediate In) {
+    In.texCoord = vec2(In.position.x, -In.position.z);
+  }
+}%
+
+CCProgram landscape-surface %{
+  #include <landscape-hole-fragment>
+  #include <landscape/rvt-surface>
+}%
+
+CCProgram landscape-surface-discard %{
+  discardLandscapeHole();
+}%
+
+CCProgram landscape-vs %{
+  precision highp float;
+  precision highp int;
+  #include <landscape-macros>
+  #include <surfaces/includes/common-vs>
+  #include <landscape-uniforms>
+  #include <landscape-vertex>
+  #include <surfaces/includes/standard-vs>
+  #include <shading-entries/main-functions/render-to-scene/vs>
+}%
+
+CCProgram landscape-fs %{
+  precision highp float;
+  precision highp int;
+  #include <landscape-macros>
+  #include <surfaces/includes/common-fs>
+  #include <landscape-uniforms>
+  #include <landscape-surface>
+  #include <lighting-models/includes/standard>
+  #include <surfaces/includes/standard-fs>
+  #include <shading-entries/main-functions/render-to-scene/fs>
+}%
+
+CCProgram landscape-shadow-vs %{
+  precision highp float;
+  precision highp int;
+  #define LANDSCAPE_SHADOW_PASS 1
+  #include <landscape-macros>
+  #include <surfaces/effect-macros/render-to-shadowmap>
+  #include <surfaces/includes/common-vs>
+  #include <landscape-uniforms>
+  #include <landscape-vertex>
+  #include <shading-entries/main-functions/render-to-shadowmap/vs>
+}%
+
+CCProgram landscape-shadow-fs %{
+  precision highp float;
+  precision highp int;
+  #include <landscape-macros>
+  #include <surfaces/effect-macros/render-to-shadowmap>
+  #include <surfaces/includes/common-fs>
+  #include <landscape-uniforms>
+
+  #include <landscape-hole-fragment>
+  in highp vec2 v_clip_depth;
+  layout(location = 0) out vec4 fragColorX;
+
+  void main () {
+    highp float depth = v_clip_depth.x / v_clip_depth.y * 0.5 + 0.5;
+    #if CC_SHADOWMAP_USE_LINEAR_DEPTH
+      if (IS_SPOT_LIGHT(cc_shadowLPNNInfo.x)) {
+        depth = CCGetLinearDepth(FSInput_worldPos.xyz);
+      }
+    #endif
+
+    // An open heightfield must cast its sun-facing surface. Unlike a closed
+    // mesh, front-face culling cannot suppress its self-shadowing. Bias the
+    // stored COLOR depth across the PCF footprint (rasterizer depth bias only
+    // affects the depth attachment, which Cocos does not sample for shadows).
+    // Include half a texel for receiver/caster sample-center disagreement.
+    float radius = cc_shadowWHPBInfo.z > 2.5 ? 2.5 : (cc_shadowWHPBInfo.z > 0.5 ? 1.5 : 0.5);
+    float slope = abs(dFdx(depth)) + abs(dFdy(depth));
+    depth = min(depth + radius * slope, 1.0 - 1.0 / 16777216.0);
+
+    discardLandscapeHole();
+    #if CC_SHADOWMAP_FORMAT == SHADOWMAP_FORMAT_RGBA8
+      fragColorX = packDepthToRGBA(depth);
+    #else
+      fragColorX = vec4(depth, 1.0, 1.0, 1.0);
+    #endif
+  }
+}%
