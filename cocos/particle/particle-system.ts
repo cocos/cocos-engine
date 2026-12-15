@@ -866,6 +866,49 @@ export class ParticleSystem extends ModelRenderer {
         // this._system.add(this);
     }
 
+    // Redo, Undo, Prefab restore, etc.
+    public onRestore (): void {
+        for (let i = 0; i < this._materialInstances.length; ++i) {
+            const inst = this._materialInstances[i];
+            if (inst) {
+                inst.destroy();
+                this._materialInstances[i] = null;
+            }
+        }
+        if (!this.processor) {
+            return;
+        }
+        this.renderer.onRestore(this);
+        if (this._shapeModule) this._shapeModule.onInit(this);
+        if (this._trailModule) {
+            this._trailModule.onDisable();
+            this._trailModule.destroy();
+            if (!this.renderer.useGPU && this._trailModule.enable && this.node && this.node.scene) {
+                this._trailModule._enable = false;
+                this._trailModule.onInit(this);
+                this._trailModule.enable = true;
+                if (!this.enabledInHierarchy) {
+                    this._trailModule.onDisable();
+                }
+            }
+        }
+        this.bindModule();
+        if (this._boundingBox) {
+            this._boundingBox = null;
+        }
+        this._oldPos = null;
+        this._isCulled = false;
+        if (this._culler) {
+            this._culler.clear();
+            this._culler.destroy();
+            this._culler = null;
+        }
+        this._resetPosition();
+        if (this.enabledInHierarchy) {
+            this.processor.onEnable();
+        }
+    }
+
     /**
      * @deprecated since v3.5.0, this is an engine private interface that will be removed in the future.
      */

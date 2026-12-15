@@ -62,7 +62,7 @@ export default class ParticleSystemRenderer {
             return;
         }
         this._renderMode = val;
-        if (this._particleSystem) {
+        if (this._particleSystem && this._particleSystem.processor) {
             this._particleSystem.processor.updateRenderMode();
         }
     }
@@ -78,7 +78,7 @@ export default class ParticleSystemRenderer {
 
     public set velocityScale (val) {
         this._velocityScale = val;
-        if (this._particleSystem) {
+        if (this._particleSystem && this._particleSystem.processor) {
             this._particleSystem.processor.updateMaterialParams();
         }
         // this._updateModel();
@@ -95,7 +95,7 @@ export default class ParticleSystemRenderer {
 
     public set lengthScale (val) {
         this._lengthScale = val;
-        if (this._particleSystem) {
+        if (this._particleSystem && this._particleSystem.processor) {
             this._particleSystem.processor.updateMaterialParams();
         }
         // this._updateModel();
@@ -126,7 +126,7 @@ export default class ParticleSystemRenderer {
 
     public set mesh (val) {
         this._mesh = val;
-        if (this._particleSystem) {
+        if (this._particleSystem && this._particleSystem.processor) {
             this._particleSystem.processor.setVertexAttributes();
         }
     }
@@ -164,15 +164,14 @@ export default class ParticleSystemRenderer {
     }
 
     public set cpuMaterial (val: Material | null) {
-        if (val) {
-            const effectName = val.effectName;
-            if (effectName.indexOf('particle') === -1 || effectName.indexOf('particle-gpu') !== -1) {
-                warnID(6035);
-                return;
-            }
+        if (val && !this._isValidCpuMaterial(val)) {
+            warnID(6035);
+            return;
         }
         this._cpuMaterial = val;
-        this.particleMaterial = this._cpuMaterial;
+        if (!this._isUsingGPU()) {
+            this.particleMaterial = this._cpuMaterial;
+        }
     }
 
     @serializable
@@ -190,15 +189,14 @@ export default class ParticleSystemRenderer {
     }
 
     public set gpuMaterial (val: Material | null) {
-        if (val) {
-            const effectName = val.effectName;
-            if (effectName.indexOf('particle-gpu') === -1) {
-                warnID(6035);
-                return;
-            }
+        if (val && !this._isValidGpuMaterial(val)) {
+            warnID(6035);
+            return;
         }
         this._gpuMaterial = val;
-        this.particleMaterial = this._gpuMaterial;
+        if (this._isUsingGPU()) {
+            this.particleMaterial = this._gpuMaterial;
+        }
     }
 
     @serializable
@@ -272,7 +270,9 @@ export default class ParticleSystemRenderer {
 
     public set alignSpace (val: number) {
         this._alignSpace = val;
-        this._particleSystem.processor.updateAlignSpace(this._alignSpace);
+        if (this._particleSystem && this._particleSystem.processor) {
+            this._particleSystem.processor.updateAlignSpace(this._alignSpace);
+        }
     }
 
     @serializable
@@ -295,6 +295,7 @@ export default class ParticleSystemRenderer {
     onInit (ps: ParticleSystem): void {
         this.create(ps);
         const useGPU = this._useGPU && isSupportGPUParticle();
+        this._syncActiveMaterial(useGPU, false);
         if (!this._particleSystem.processor) {
             this._particleSystem.processor = useGPU ? new ParticleSystemRendererGPU(this) : new ParticleSystemRendererCPU(this);
             this._particleSystem.processor.updateAlignSpace(this.alignSpace);
@@ -302,14 +303,92 @@ export default class ParticleSystemRenderer {
         } else {
             errorID(6034);
         }
-        if (!useGPU) {
-            if (this.particleMaterial && this.particleMaterial.effectName.indexOf('particle-gpu') !== -1) {
-                this.particleMaterial = null;
-                warnID(6035);
+    }
+
+    /**
+     * @engineInternal
+     */
+    public onRestore (ps: ParticleSystem): void {
+        this.create(ps);
+        const useGPU = this._useGPU && isSupportGPUParticle();
+        if (this._particleSystem.processor) {
+            this._particleSystem.processor.detachFromScene();
+            if (this._particleSystem.processor.getModel()) {
+                this._particleSystem.processor.clear();
             }
-            this.cpuMaterial = this.particleMaterial;
+            this._particleSystem.processor.onDestroy();
+            this._particleSystem.processor = null!;
+        }
+        this._syncActiveMaterial(useGPU, true);
+        this._particleSystem.processor = useGPU ? new ParticleSystemRendererGPU(this) : new ParticleSystemRendererCPU(this);
+        this._particleSystem.processor.updateAlignSpace(this.alignSpace);
+        this._particleSystem.processor.onInit(ps);
+    }
+
+    private _isUsingGPU (): boolean {
+        return this._useGPU && (!director.root || isSupportGPUParticle());
+    }
+
+    private _isValidCpuMaterial (mat: Material): boolean {
+        const effectName = mat.effectName;
+        return effectName.indexOf('particle') !== -1 && effectName.indexOf('particle-gpu') === -1;
+    }
+
+    private _isValidGpuMaterial (mat: Material): boolean {
+        return mat.effectName.indexOf('particle-gpu') !== -1;
+    }
+
+    private _syncActiveMaterial (useGPU: boolean, preferStoredMaterial: boolean): void {
+        const ps = this._particleSystem;
+        if (!ps) {
+            return;
+        }
+
+        const sharedMat = this.particleMaterial;
+        if (!useGPU) {
+            const validCpuMat = this._cpuMaterial && this._isValidCpuMaterial(this._cpuMaterial)
+                ? this._cpuMaterial
+                : null;
+            if (this._cpuMaterial && !validCpuMat) {
+                warnID(6035);
+                this._cpuMaterial = null;
+            }
+
+            if (preferStoredMaterial && validCpuMat) {
+                this.particleMaterial = validCpuMat;
+            } else if (sharedMat && sharedMat.effectName.indexOf('particle-gpu') !== -1) {
+                warnID(6035);
+                this._cpuMaterial = validCpuMat;
+                this.particleMaterial = validCpuMat;
+            } else if (sharedMat) {
+                if (this._isValidCpuMaterial(sharedMat)) {
+                    this._cpuMaterial = sharedMat;
+                } else {
+                    warnID(6035);
+                }
+            } else if (validCpuMat) {
+                this.particleMaterial = validCpuMat;
+            }
         } else {
-            this.gpuMaterial = this.particleMaterial;
+            const validGpuMat = this._gpuMaterial && this._isValidGpuMaterial(this._gpuMaterial)
+                ? this._gpuMaterial
+                : null;
+            if (this._gpuMaterial && !validGpuMat) {
+                warnID(6035);
+                this._gpuMaterial = null;
+            }
+
+            if (preferStoredMaterial && validGpuMat) {
+                this.particleMaterial = validGpuMat;
+            } else if (sharedMat && !this._isValidGpuMaterial(sharedMat)) {
+                warnID(6035);
+                this._gpuMaterial = validGpuMat;
+                this.particleMaterial = validGpuMat;
+            } else if (sharedMat) {
+                this._gpuMaterial = sharedMat;
+            } else if (validGpuMat) {
+                this.particleMaterial = validGpuMat;
+            }
         }
     }
 
@@ -319,7 +398,10 @@ export default class ParticleSystemRenderer {
         }
         if (this._particleSystem.processor) {
             this._particleSystem.processor.detachFromScene();
-            this._particleSystem.processor.clear();
+            if (this._particleSystem.processor.getModel()) {
+                this._particleSystem.processor.clear();
+            }
+            this._particleSystem.processor.onDestroy();
             this._particleSystem.processor = null!;
         }
         const useGPU = this._useGPU && isSupportGPUParticle();
@@ -327,7 +409,9 @@ export default class ParticleSystemRenderer {
         this._particleSystem.processor = useGPU ? new ParticleSystemRendererGPU(this) : new ParticleSystemRendererCPU(this);
         this._particleSystem.processor.updateAlignSpace(this.alignSpace);
         this._particleSystem.processor.onInit(this._particleSystem);
-        this._particleSystem.processor.onEnable();
+        if (this._particleSystem.enabledInHierarchy) {
+            this._particleSystem.processor.onEnable();
+        }
         (this._particleSystem as any).bindModule();
     }
 }
