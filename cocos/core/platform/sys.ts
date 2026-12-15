@@ -23,7 +23,7 @@
  THE SOFTWARE.
 */
 
-import { BYTEDANCE, WECHAT, WECHAT_MINI_PROGRAM } from 'internal:constants';
+import { BYTEDANCE, SUD, SUDV2, WECHAT, WECHAT_MINI_PROGRAM } from 'internal:constants';
 
 import { systemInfo } from 'pal/system-info';
 import { screenAdapter } from 'pal/screen-adapter';
@@ -332,6 +332,13 @@ export const sys = {
                 if (WECHAT || WECHAT_MINI_PROGRAM || BYTEDANCE) {
                     this.__isWebIOS14OrIPadOS14Env = (sys.os === OS.IOS || sys.os === OS.OSX) && GameGlobal?.isIOSHighPerformanceMode
             && /(OS 1((4\.[0-9])|(5\.[0-3])))|(Version\/1((4\.[0-9])|(5\.[0-3])))/.test(window.navigator.userAgent);
+                } else if (SUD || SUDV2) {
+                    // The runtime's iOS high-performance mode runs the game inside a WKWebView, so WebGL is
+                    // backed by WebKit even though the runtime build reports itself as a mini-game and keeps
+                    // `isBrowser` false. WebKit on iOS 14.x ~ 15.3 is very slow when several draw calls share
+                    // the same GPU buffer, so the per-draw-call buffer workaround is required here as well.
+                    this.__isWebIOS14OrIPadOS14Env = sys.os === OS.IOS && isIOSHighPerformanceMode()
+            && isIOS14OrEarly15();
                 } else {
                     this.__isWebIOS14OrIPadOS14Env = (sys.os === OS.IOS || sys.os === OS.OSX) && systemInfo.isBrowser
             && /(OS 14)|(Version\/14)/.test(window.navigator.userAgent);
@@ -401,5 +408,33 @@ export const sys = {
         return new Rect(x, y, width, height);
     },
 };
+
+/**
+ * @en Whether the host reports iOS high-performance mode, which means the game runs inside a
+ * `WKWebView` with JIT enabled. The runtime exposes the flag on the global `window`.
+ * @zh 宿主是否报告处于 iOS 高性能模式，即游戏跑在开启了 JIT 的 `WKWebView` 里。Runtime 把标记放在
+ * 全局 `window` 上。
+ */
+function isIOSHighPerformanceMode (): boolean {
+    return typeof window !== 'undefined' && window.isIOSHighPerformanceMode === true;
+}
+
+/**
+ * @en Whether the current OS is iOS 14.x or 15.0 ~ 15.3, the versions where WebKit handles several
+ * draw calls sharing one GPU buffer very slowly (fixed in 15.4).
+ * @zh 当前系统是否为 iOS 14.x 或 15.0 ~ 15.3 —— WebKit 在该区间的版本上处理多个 draw call 共享同一个
+ * GPU buffer 非常慢（15.4 修复）。
+ */
+function isIOS14OrEarly15 (): boolean {
+    const major = systemInfo.osMainVersion;
+    if (major === 14) {
+        return true;
+    }
+    if (major !== 15) {
+        return false;
+    }
+    const minor = parseInt(String(systemInfo.osVersion).split(/[._]/)[1], 10);
+    return !(minor >= 4);
+}
 
 legacyCC.sys = sys;
