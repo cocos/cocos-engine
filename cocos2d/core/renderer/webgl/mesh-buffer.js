@@ -28,9 +28,51 @@ import gfx from '../../../renderer/gfx';
 let FIX_IOS14_BUFFER;
 if (cc.sys.platform === cc.sys.WECHAT_GAME) {
     FIX_IOS14_BUFFER = (cc.sys.os === cc.sys.OS_IOS || cc.sys.os === cc.sys.OS_OSX) && GameGlobal?.isIOSHighPerformanceMode && /(OS 1[4-9])|(Version\/1[4-9])/.test(window.navigator.userAgent);
+} else if (cc.sys.os === cc.sys.OS_IOS && isIOSHighPerformanceMode() && isIOS14OrEarly15()) {
+    // The runtime's iOS high-performance mode runs the game inside a WKWebView, so WebGL is
+    // backed by WebKit even though the runtime build reports itself as a mini-game and keeps
+    // `isBrowser` false. WebKit on iOS 14.x ~ 15.3 is very slow when several draw calls share
+    // the same GPU buffer, so the per-draw-call buffer workaround is required here as well.
+    FIX_IOS14_BUFFER = true;
 } else {
     FIX_IOS14_BUFFER = (cc.sys.os === cc.sys.OS_IOS || cc.sys.os === cc.sys.OS_OSX) && cc.sys.isBrowser && /(OS 1[4-9])|(Version\/1[4-9])/.test(window.navigator.userAgent);
 }
+
+/**
+ * @en Whether the host reports iOS high-performance mode, which means the game runs inside a
+ * `WKWebView` with JIT enabled. The runtime exposes the flag on the global `window`.
+ * @zh 宿主是否报告处于 iOS 高性能模式，即游戏跑在开启了 JIT 的 `WKWebView` 里。Runtime 把标记放在
+ * 全局 `window` 上。
+ */
+function isIOSHighPerformanceMode () {
+    return typeof window !== 'undefined' && window.isIOSHighPerformanceMode === true;
+}
+
+/**
+ * @en Whether the current OS is iOS 14.x or 15.0 ~ 15.3, the versions where WebKit handles several
+ * draw calls sharing one GPU buffer very slowly (fixed in 15.4).
+ * @zh 当前系统是否为 iOS 14.x 或 15.0 ~ 15.3 —— WebKit 在该区间的版本上处理多个 draw call 共享同一个
+ * GPU buffer 非常慢（15.4 修复）。
+ */
+function isIOS14OrEarly15 () {
+    // `cc.sys.osVersion` is like `15_3` on browsers (parsed from the UA) and may be a full
+    // system string such as `iOS 15.3` in runtime builds, where `osMainVersion` can be NaN.
+    const match = /\d+(?:[._]\d+)*/.exec(String(cc.sys.osVersion || ''));
+    const parts = match ? match[0].split(/[._]/) : [];
+    let major = parseInt(parts[0], 10);
+    if (isNaN(major)) {
+        major = cc.sys.osMainVersion;
+    }
+    if (major === 14) {
+        return true;
+    }
+    if (major !== 15) {
+        return false;
+    }
+    const minor = parseInt(parts[1], 10);
+    return !(minor >= 4);
+}
+
 let MeshBuffer = cc.Class({
     name: 'cc.MeshBuffer',
     ctor (batcher, vertexFormat) {
