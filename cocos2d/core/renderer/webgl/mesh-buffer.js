@@ -28,12 +28,6 @@ import gfx from '../../../renderer/gfx';
 let FIX_IOS14_BUFFER;
 if (cc.sys.platform === cc.sys.WECHAT_GAME) {
     FIX_IOS14_BUFFER = (cc.sys.os === cc.sys.OS_IOS || cc.sys.os === cc.sys.OS_OSX) && GameGlobal?.isIOSHighPerformanceMode && /(OS 1[4-9])|(Version\/1[4-9])/.test(window.navigator.userAgent);
-} else if (cc.sys.os === cc.sys.OS_IOS && isIOSHighPerformanceMode() && isIOS14OrEarly15()) {
-    // The runtime's iOS high-performance mode runs the game inside a WKWebView, so WebGL is
-    // backed by WebKit even though the runtime build reports itself as a mini-game and keeps
-    // `isBrowser` false. WebKit on iOS 14.x ~ 15.3 is very slow when several draw calls share
-    // the same GPU buffer, so the per-draw-call buffer workaround is required here as well.
-    FIX_IOS14_BUFFER = true;
 } else {
     FIX_IOS14_BUFFER = (cc.sys.os === cc.sys.OS_IOS || cc.sys.os === cc.sys.OS_OSX) && cc.sys.isBrowser && /(OS 1[4-9])|(Version\/1[4-9])/.test(window.navigator.userAgent);
 }
@@ -73,9 +67,22 @@ function isIOS14OrEarly15 () {
     return !(minor >= 4);
 }
 
+// The OpenPAAS adapter sets sys.platform in ccOverride() after loading the engine.
+// Particle and TiledMap can require this module earlier, before that override runs.
+let checkOpenPaaS = CC_RUNTIME;
+
 let MeshBuffer = cc.Class({
     name: 'cc.MeshBuffer',
     ctor (batcher, vertexFormat) {
+        if (checkOpenPaaS) {
+            checkOpenPaaS = false;
+            const sys = cc.sys;
+            // High-performance mode uses WebKit even though sys.isBrowser is false.
+            if (sys.OPENPAAS_MINIGAME !== undefined && sys.platform === sys.OPENPAAS_MINIGAME
+                && sys.os === sys.OS_IOS && isIOSHighPerformanceMode() && isIOS14OrEarly15()) {
+                enableIOS14BufferFix();
+            }
+        }
         this.init (batcher, vertexFormat);
     },
 
@@ -309,6 +316,10 @@ let MeshBuffer = cc.Class({
 // Should not share vb and id between multiple drawcalls on iOS14, it will cost a lot of time.
 // TODO: maybe remove it after iOS14 fix it?
 if (FIX_IOS14_BUFFER) {
+    enableIOS14BufferFix();
+}
+
+function enableIOS14BufferFix () {
     MeshBuffer.prototype.checkAndSwitchBuffer = function (vertexCount) {
         if (this.vertexOffset + vertexCount > 65535) {
             this.uploadData();
