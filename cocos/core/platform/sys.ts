@@ -29,6 +29,7 @@
  * @module core
  */
 import { system } from 'pal/system';
+import { SUD, SUDV2 } from 'internal:constants';
 import { legacyCC } from '../global-exports';
 import { Rect } from '../math/rect';
 import { warnID, log } from './debug';
@@ -346,9 +347,14 @@ export const sys: Record<string, any> = {
             capabilities.accelerometer = true;
         }
 
-        // HACK: this private property only needed on web
-        sys.__isWebIOS14OrIPadOS14Env = (sys.os === OS.IOS || sys.os === OS.OSX) && system.isBrowser
-            && /(OS 1[4-9])|(Version\/1[4-9])/.test(window.navigator.userAgent);
+        if (SUD || SUDV2) {
+            // OpenPaaS high-performance mode uses WebKit even though isBrowser is false.
+            sys.__isWebIOS14OrIPadOS14Env = sys.os === OS.IOS
+                && isIOSHighPerformanceMode() && isIOS14OrEarly15();
+        } else {
+            sys.__isWebIOS14OrIPadOS14Env = (sys.os === OS.IOS || sys.os === OS.OSX) && system.isBrowser
+                && /(OS 1[4-9])|(Version\/1[4-9])/.test(window.navigator.userAgent);
+        }
 
         system.onViewResize(() => {
             const viewSize = system.getViewSize();
@@ -361,5 +367,33 @@ export const sys: Record<string, any> = {
 };
 
 sys.__init();
+
+/**
+ * @en Whether the host reports iOS high-performance mode, which means the game runs inside a
+ * `WKWebView` with JIT enabled. The runtime exposes the flag on the global `window`.
+ * @zh 宿主是否报告处于 iOS 高性能模式，即游戏跑在开启了 JIT 的 `WKWebView` 里。Runtime 把标记放在
+ * 全局 `window` 上。
+ */
+function isIOSHighPerformanceMode (): boolean {
+    return typeof window !== 'undefined' && window.isIOSHighPerformanceMode === true;
+}
+
+/**
+ * @en Whether the current OS is iOS 14.x or 15.0 ~ 15.3, the versions where WebKit handles several
+ * draw calls sharing one GPU buffer very slowly (fixed in 15.4).
+ * @zh 当前系统是否为 iOS 14.x 或 15.0 ~ 15.3 —— WebKit 在该区间的版本上处理多个 draw call 共享同一个
+ * GPU buffer 非常慢（15.4 修复）。
+ */
+function isIOS14OrEarly15 (): boolean {
+    const major = system.osMainVersion;
+    if (major === 14) {
+        return true;
+    }
+    if (major !== 15) {
+        return false;
+    }
+    const minor = parseInt(String(system.osVersion).split(/[._]/)[1], 10);
+    return !(minor >= 4);
+}
 
 legacyCC.sys = sys;
