@@ -526,7 +526,6 @@ export class Batcher2D implements IBatcher {
 
         // HACK: After sharing buffer between drawcalls, the performance degradation a lots on iOS 14 or iPad OS 14 device
         // TODO: Maybe it can be removed after Apple fixes it?
-        // @ts-expect-error Property '__isWebIOS14OrIPadOS14Env' does not exist on 'sys'
         if (sys.__isWebIOS14OrIPadOS14Env && !this._currIsStatic) {
             this._currMeshBuffer = null;
         }
@@ -662,7 +661,6 @@ export class Batcher2D implements IBatcher {
         let buffers = this._meshBuffers.get(strideBytes);
         if (!buffers) { buffers = []; this._meshBuffers.set(strideBytes, buffers); }
         let meshBufferUseCount = this._meshBufferUseCount.get(strideBytes) || 0;
-        // @ts-expect-error Property '__isWebIOS14OrIPadOS14Env' does not exist on 'sys'
         if (vertexCount && indexCount || sys.__isWebIOS14OrIPadOS14Env) {
             // useCount++ when _recreateMeshBuffer
             meshBufferUseCount++;
