@@ -27,9 +27,57 @@ import gfx from '../../../renderer/gfx';
 
 const FIX_IOS14_BUFFER = (cc.sys.os === cc.sys.OS_IOS || cc.sys.os === cc.sys.OS_OSX) && cc.sys.isBrowser && /(OS 1[4-9])|(Version\/1[4-9])/.test(window.navigator.userAgent);
 
+/**
+ * @en Whether the host reports iOS high-performance mode, which means the game runs inside a
+ * `WKWebView` with JIT enabled. The runtime exposes the flag on the global `window`.
+ * @zh 宿主是否报告处于 iOS 高性能模式，即游戏跑在开启了 JIT 的 `WKWebView` 里。Runtime 把标记放在
+ * 全局 `window` 上。
+ */
+function isIOSHighPerformanceMode () {
+    return typeof window !== 'undefined' && window.isIOSHighPerformanceMode === true;
+}
+
+/**
+ * @en Whether the current OS is iOS 14.x or 15.0 ~ 15.3, the versions where WebKit handles several
+ * draw calls sharing one GPU buffer very slowly (fixed in 15.4).
+ * @zh 当前系统是否为 iOS 14.x 或 15.0 ~ 15.3 —— WebKit 在该区间的版本上处理多个 draw call 共享同一个
+ * GPU buffer 非常慢（15.4 修复）。
+ */
+function isIOS14OrEarly15 () {
+    // `cc.sys.osVersion` is like `15_3` on browsers (parsed from the UA) and may be a full
+    // system string such as `iOS 15.3` in runtime builds, where `osMainVersion` can be NaN.
+    const match = /\d+(?:[._]\d+)*/.exec(String(cc.sys.osVersion || ''));
+    const parts = match ? match[0].split(/[._]/) : [];
+    let major = parseInt(parts[0], 10);
+    if (isNaN(major)) {
+        major = cc.sys.osMainVersion;
+    }
+    if (major === 14) {
+        return true;
+    }
+    if (major !== 15) {
+        return false;
+    }
+    const minor = parseInt(parts[1], 10);
+    return !(minor >= 4);
+}
+
+// The OpenPAAS adapter sets sys.platform in ccOverride() after loading the engine.
+// Particle and TiledMap can require this module earlier, before that override runs.
+let checkOpenPaaS = CC_RUNTIME;
+
 let MeshBuffer = cc.Class({
     name: 'cc.MeshBuffer',
     ctor (batcher, vertexFormat) {
+        if (checkOpenPaaS) {
+            checkOpenPaaS = false;
+            const sys = cc.sys;
+            // High-performance mode uses WebKit even though sys.isBrowser is false.
+            if (sys.OPENPAAS_MINIGAME !== undefined && sys.platform === sys.OPENPAAS_MINIGAME
+                && sys.os === sys.OS_IOS && isIOSHighPerformanceMode() && isIOS14OrEarly15()) {
+                enableIOS14BufferFix();
+            }
+        }
         this.init (batcher, vertexFormat);
     },
 
@@ -263,6 +311,10 @@ let MeshBuffer = cc.Class({
 // Should not share vb and id between multiple drawcalls on iOS14, it will cost a lot of time.
 // TODO: maybe remove it after iOS14 fix it?
 if (FIX_IOS14_BUFFER) {
+    enableIOS14BufferFix();
+}
+
+function enableIOS14BufferFix () {
     MeshBuffer.prototype.checkAndSwitchBuffer = function (vertexCount) {
         if (this.vertexOffset + vertexCount > 65535) {
             this.uploadData();
