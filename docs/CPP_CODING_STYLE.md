@@ -2,7 +2,7 @@
 
 _v0.1 - Last updated March 22, 2021_
 
-_Forked from [Google's C++ coding style](https://google.github.io/styleguide/cppguide.html.md)_
+_Forked from [Google's C++ coding style](https://google.github.io/styleguide/cppguide.html)_
 
 <!-- START doctoc generated TOC please keep comment here to allow auto update -->
 <!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
