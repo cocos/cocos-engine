@@ -319,18 +319,12 @@ float narrowphase(float *minDis, const Float32Array &vb, const IBArray &ib, gfx:
                                    [](const ccstd::monostate & /*unused*/) { return 0.F; }},
                         ib);
 }
-} // namespace
 
-float raySubMesh(const Ray &ray, const RenderingSubMesh &submesh, IRaySubMeshOptions *options) {
-    Triangle tri;
-    IRaySubMeshOptions deOpt;
-    deOpt.mode = ERaycastMode::ANY;
-    deOpt.distance = FLT_MAX;
-    deOpt.doubleSided = false;
-    float minDis = 0.0F;
+float raySubMeshImpl(const Ray &ray, const RenderingSubMesh &submesh, IRaySubMeshOptions *opt, float closest) {
+    // A later submesh must beat the current hit before it can replace the triangle indices.
+    float minDis = opt->mode == ERaycastMode::CLOSEST ? closest : 0.0F;
     auto &mesh = const_cast<RenderingSubMesh &>(submesh);
     if (mesh.getGeometricInfo().positions.empty()) return minDis;
-    IRaySubMeshOptions *opt = options ? options : &deOpt;
     auto min = mesh.getGeometricInfo().boundingBox.min;
     auto max = mesh.getGeometricInfo().boundingBox.max;
     if (rayAABB2(ray, min, max) != 0.0F) {
@@ -339,6 +333,15 @@ float raySubMesh(const Ray &ray, const RenderingSubMesh &submesh, IRaySubMeshOpt
         narrowphase(&minDis, info.positions, info.indices.value(), pm, ray, opt);
     }
     return minDis;
+}
+} // namespace
+
+float raySubMesh(const Ray &ray, const RenderingSubMesh &submesh, IRaySubMeshOptions *options) {
+    IRaySubMeshOptions deOpt;
+    deOpt.mode = ERaycastMode::ANY;
+    deOpt.distance = FLT_MAX;
+    deOpt.doubleSided = false;
+    return raySubMeshImpl(ray, submesh, options ? options : &deOpt, 0.0F);
 }
 
 float rayMesh(const Ray &ray, const Mesh &mesh, IRayMeshOptions *option) {
@@ -354,7 +357,7 @@ float rayMesh(const Ray &ray, const Mesh &mesh, IRayMeshOptions *option) {
     if (min.has_value() && max.has_value() && rayAABB2(ray, min.value(), max.value()) == 0.0F) return minDis;
     for (uint32_t i = 0; i < length; i++) {
         const auto &sm = const_cast<Mesh &>(mesh).getRenderingSubMeshes()[i];
-        float dis = raySubMesh(ray, *sm, opt);
+        float dis = raySubMeshImpl(ray, *sm, opt, minDis);
         if (dis != 0.0F) {
             if (opt->mode == ERaycastMode::CLOSEST) {
                 if (minDis == 0.0F || minDis > dis) {
@@ -377,7 +380,6 @@ float rayMesh(const Ray &ray, const Mesh &mesh, IRayMeshOptions *option) {
     }
     if (minDis != 0.0F && opt->mode == ERaycastMode::CLOSEST) {
         if (opt->result.has_value()) {
-            opt->result.value()[0].distance = minDis;
             opt->result.value().resize(1);
         }
         if (opt->subIndices.has_value()) opt->subIndices.value().resize(1);
@@ -406,7 +408,7 @@ float rayModel(const Ray &ray, const scene::Model &model, IRayModelOptions *opti
     const auto &subModels = model.getSubModels();
     for (auto i = 0; i < subModels.size(); i++) {
         const auto &subMesh = subModels[i]->getSubMesh();
-        float dis = raySubMesh(modelRay, *subMesh, opt);
+        float dis = raySubMeshImpl(modelRay, *subMesh, opt, minDis);
         if (dis != 0.0F) {
             if (opt->mode == ERaycastMode::CLOSEST) {
                 if (minDis == 0.0F || minDis > dis) {
@@ -429,7 +431,6 @@ float rayModel(const Ray &ray, const scene::Model &model, IRayModelOptions *opti
     }
     if (minDis != 0.0F && opt->mode == ERaycastMode::CLOSEST) {
         if (opt->result.has_value()) {
-            opt->result.value()[0].distance = minDis;
             opt->result.value().resize(1);
         }
         if (opt->subIndices.has_value()) opt->subIndices->resize(1);
