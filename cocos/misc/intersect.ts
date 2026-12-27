@@ -60,7 +60,7 @@ function rayAABB2 (ray: geometry.Ray, min: IVec3Like, max: IVec3Like): number {
  * @param options @zh 额外选项 @en Optional params
  * @return @zh 0 或非 0 @en 0 or not 0, 0 indicates there is no intersection
  */
-const raySubMesh = (function (): (ray: geometry.Ray, submesh: RenderingSubMesh, options?: geometry.IRaySubMeshOptions) => number {
+const raySubMesh = (function (): (ray: geometry.Ray, submesh: RenderingSubMesh, options?: geometry.IRaySubMeshOptions, closest?: number) => number {
     const tri = geometry.Triangle.create();
     const deOpt: geometry.IRaySubMeshOptions = { distance: Infinity, doubleSided: false, mode: geometry.ERaycastMode.ANY };
     let minDis = 0;
@@ -131,10 +131,11 @@ const raySubMesh = (function (): (ray: geometry.Ray, submesh: RenderingSubMesh, 
         }
         return minDis;
     };
-    return function (ray: geometry.Ray, submesh: RenderingSubMesh, options?: geometry.IRaySubMeshOptions): number {
-        minDis = 0;
-        if (submesh.geometricInfo.positions.length === 0) return minDis;
+    return function (ray: geometry.Ray, submesh: RenderingSubMesh, options?: geometry.IRaySubMeshOptions, closest = 0): number {
         const opt = options === undefined ? deOpt : options;
+        // A later submesh must beat the current hit before it can replace the triangle indices.
+        minDis = opt.mode === geometry.ERaycastMode.CLOSEST ? closest : 0;
+        if (submesh.geometricInfo.positions.length === 0) return minDis;
         const min = submesh.geometricInfo.boundingBox.min;
         const max = submesh.geometricInfo.boundingBox.max;
         if (rayAABB2(ray, min, max)) {
@@ -168,7 +169,7 @@ const rayMesh = (function (): (ray: geometry.Ray, mesh: Mesh, options?: geometry
         if (min && max && !rayAABB2(ray, min, max)) return minDis;
         for (let i = 0; i < length; i++) {
             const sm = mesh.renderingSubMeshes[i];
-            const dis = raySubMesh(ray, sm, opt);
+            const dis = raySubMesh(ray, sm, opt, minDis);
             if (dis) {
                 if (opt.mode === geometry.ERaycastMode.CLOSEST) {
                     if (minDis === 0 || minDis > dis) {
@@ -186,7 +187,6 @@ const rayMesh = (function (): (ray: geometry.Ray, mesh: Mesh, options?: geometry
         }
         if (minDis && opt.mode === geometry.ERaycastMode.CLOSEST) {
             if (opt.result) {
-                opt.result[0].distance = minDis;
                 opt.result.length = 1;
             }
             if (opt.subIndices) opt.subIndices.length = 1;
@@ -224,7 +224,7 @@ const rayModel = (function (): (r: geometry.Ray, model: scene.Model, options?: g
         const subModels = model.subModels;
         for (let i = 0; i < subModels.length; i++) {
             const subMesh = subModels[i].subMesh;
-            const dis = raySubMesh(modelRay, subMesh, opt);
+            const dis = raySubMesh(modelRay, subMesh, opt, minDis);
             if (dis) {
                 if (opt.mode === geometry.ERaycastMode.CLOSEST) {
                     if (minDis === 0 || minDis > dis) {
@@ -242,7 +242,6 @@ const rayModel = (function (): (r: geometry.Ray, model: scene.Model, options?: g
         }
         if (minDis && opt.mode === geometry.ERaycastMode.CLOSEST) {
             if (opt.result) {
-                opt.result[0].distance = minDis;
                 opt.result.length = 1;
             }
             if (opt.subIndices) opt.subIndices.length = 1;
